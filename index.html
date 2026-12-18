@@ -102,7 +102,7 @@ table.cmp{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}tabl
 <script src="skolidata-algo.js"></script>
 <script>
 'use strict';
-const APP_VERSION = 'app v1.39 · algo ' + SkoliAlgo.INFO.id;
+const APP_VERSION = 'app v1.40 · algo ' + SkoliAlgo.INFO.id;
 // ---------- what people see for a button: its name ("SkoliData 3", numbered by the server). Only the owner also sees the SK code ----------
 const isOwnerView = () => !!(window.SRV_ON && typeof SRV !== 'undefined' && SRV.profile && SRV.profile.role === 'owner');
 // clinicians get the data only, no interpretation (Uneven, live status words) until enough data validates them
@@ -1453,7 +1453,7 @@ const newFamilyEmail = () => 'f-' + randHex(8) + '@aile.skolidata.app';
 function tempPassword() { const A = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', r = crypto.getRandomValues(new Uint8Array(10)); const t = [...r].map(x => A[x % A.length]).join(''); return t.slice(0, 5) + '-' + t.slice(5); }
 const TAKEN_MSG = 'Bu buton başka bir hesaba bağlı. Kendi hesabınsa "Giriş yap"ı kullan. Buton sana yeni verildiyse, önceki kullanıcının ya da klinisyeninin butonu serbest bırakması gerekir. SkoliData da yardımcı olabilir: ' + CONTACT_TXT;
 const CITIES = ['Adana','Adıyaman','Afyonkarahisar','Ağrı','Aksaray','Amasya','Ankara','Antalya','Ardahan','Artvin','Aydın','Balıkesir','Bartın','Batman','Bayburt','Bilecik','Bingöl','Bitlis','Bolu','Burdur','Bursa','Çanakkale','Çankırı','Çorum','Denizli','Diyarbakır','Düzce','Edirne','Elazığ','Erzincan','Erzurum','Eskişehir','Gaziantep','Giresun','Gümüşhane','Hakkâri','Hatay','Iğdır','Isparta','İstanbul','İzmir','Kahramanmaraş','Karabük','Karaman','Kars','Kastamonu','Kayseri','Kilis','Kırıkkale','Kırklareli','Kırşehir','Kocaeli','Konya','Kütahya','Malatya','Manisa','Mardin','Mersin','Muğla','Muş','Nevşehir','Niğde','Ordu','Osmaniye','Rize','Sakarya','Samsun','Şanlıurfa','Siirt','Sinop','Sivas','Şırnak','Tekirdağ','Tokat','Trabzon','Tunceli','Uşak','Van','Yalova','Yozgat','Zonguldak'];
-const ERR_TR = { password_short: 'Şifre en az 8 karakter olmalı.', password_long: 'Şifre en fazla 72 karakter olabilir.', button_taken: 'Bu buton başka bir hesaba bağlı.', has_button: 'Bu hesabın zaten bir butonu var.', code_invalid: 'Buton kodu geçersiz.', not_family: 'Bu bir aile hesabı değil.',
+const ERR_TR = { confirm_mismatch: 'Yazılan ad ailenin adıyla aynı değil.', password_short: 'Şifre en az 8 karakter olmalı.', password_long: 'Şifre en fazla 72 karakter olabilir.', button_taken: 'Bu buton başka bir hesaba bağlı.', has_button: 'Bu hesabın zaten bir butonu var.', code_invalid: 'Buton kodu geçersiz.', not_family: 'Bu bir aile hesabı değil.',
   too_many_doctor: 'En fazla 2 doktor seçebilirsin. Önce birini kaldır.', too_many_orthotist: 'En fazla 2 ortotist seçebilirsin. Önce birini kaldır.',
   already_registered: 'Bu hesap zaten kayıtlı.', clinician_not_found: 'Bu klinisyen kodu bulunamadı.', not_approved: 'Hesabınız henüz onaylanmadı.',
   not_allowed: 'Bu işlem için yetkin yok.', not_owner: 'Bu işlem yalnızca SkoliData yöneticisine açık.',
@@ -2165,7 +2165,23 @@ if (SRV.on) {
     <section class="card"><b>İndir</b><p class="small" style="margin:4px 0 8px">Her görüntüleme ve indirme erişim günlüğüne yazılır.</p>
       <div class="grid2"><button class="btn text" data-act="ownerHoursCsv">Saatler CSV (tüm günler)</button><button class="btn text" data-act="ownerRawCsvAll">Ham veri CSV (tüm günler)</button></div>
       <button class="btn text" data-act="ownerRawCsv">Ham veri CSV (son 24 saat)</button></section>
+    <section class="card" style="border:1px solid #F09595"><b>Aileyi sil</b><p class="small" style="margin:4px 0 8px">Hesap, tüm saatler, ham veriler, kalibrasyonlar ve klinisyen bağlantıları <b>kalıcı olarak</b> silinir; geri alınamaz. Buton boşa çıkar ve başka bir aileye verilebilir. Silme işlemi erişim günlüğünde kalır. Veriye ileride ihtiyacın olabilirse önce yukarıdan CSV'leri indir.</p>
+      <label class="f">Onay için ailenin adını aynen yaz: <b>${esc(f.display_name || '')}</b><input class="in" id="delName" autocomplete="off" placeholder="${esc(f.display_name || '')}"></label>
+      <button class="btn secondary" data-act="ownerDeleteFam" style="margin-top:10px;color:#A32D2D">Aileyi ve tüm verisini sil</button></section>
   </main>`;
+  };
+  // owner: delete a family account and all its data (typed name + a last confirm; logged on the server)
+  ACTIONS.ownerDeleteFam = async () => {
+    const f = SRV.owner.families.find(x => x.id === params.id); if (!f) return;
+    const typed = ($('#delName') || {}).value || '';
+    if (typed.trim() !== (f.display_name || '').trim()) { toast('Yazılan ad ailenin adıyla aynı değil.'); return; }
+    if (!confirm(`Son uyarı: ${famName(f)} ve tüm verisi kalıcı olarak silinecek. Geri alınamaz.\n\nSilinsin mi?`)) return;
+    busy(true);
+    try {
+      const code = await SRV.rpc('owner_delete_family', { p_family: f.id, p_confirm: typed.trim() });
+      await SRV.loadOwner();
+      go('owner'); toast(`${famName(f)} silindi.${code ? ' ' + btnText(code) + ' artık boşta.' : ''}`);
+    } catch (e) { toast(trErr(e)); } finally { busy(false); }
   };
   SCREENS.ownerPw = p => `<main>
     <h1>Geçici şifre</h1>
